@@ -1,7 +1,9 @@
 # Publica uma versão do FMP Sistema: o instalador chega em partes num ramo
 # "envio-X.Y.Z"; aqui as partes são juntadas, conferidas com o latest.yml e
 # publicadas como Release (é de onde o programa baixa a atualização).
-# Depois o ramo de envio é apagado.
+# Depois o ramo de envio é apagado. Sem .blockmap de propósito: o download
+# "só da diferença" trava no servidor de arquivos do GitHub; assim o programa
+# baixa o instalador inteiro.
 name: Publicar versão
 on:
   push:
@@ -32,6 +34,6 @@ jobs:
           NOTAS="$(cat envio/notas.txt 2>/dev/null || echo "FMP Sistema $VER")"
           gh release create "v$VER" --repo "$GITHUB_REPOSITORY" --target main \
             --title "FMP Sistema $VER" --notes "$NOTAS" \
-            envio/latest.yml "$EXE" "envio/$EXE.blockmap"
+            envio/latest.yml "$EXE"
       - name: Apagar o ramo de envio
         run: git push origin --delete "${GITHUB_REF_NAME}"
