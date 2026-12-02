@@ -1,0 +1,39 @@
+# Publica uma versão de TESTE do FMP Sistema (app "FMP Sistema TESTE").
+# O instalador chega em partes num ramo "teste-X"; aqui é juntado, conferido
+# com o teste.yml e publicado na release "teste", que é PRÉ-LANÇAMENTO:
+# o sistema da loja só olha a última release normal, então nunca recebe estas.
+# A cada envio a release "teste" é substituída pela nova.
+name: Publicar versão de teste
+on:
+  push:
+    branches: ['teste-*']
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Juntar e conferir o instalador
+        run: |
+          set -euo pipefail
+          VER=$(grep -m1 '^version:' envio/teste.yml | awk '{print $2}')
+          EXE="FMP-Sistema-TESTE-Setup-${VER}.exe"
+          cat envio/partes/parte* > "$EXE"
+          ESPERADO=$(grep -m1 '^sha512:' envio/teste.yml | awk '{print $2}')
+          OBTIDO=$(openssl dgst -sha512 -binary "$EXE" | base64 -w0)
+          if [ "$ESPERADO" != "$OBTIDO" ]; then echo "Instalador diferente do teste.yml"; exit 1; fi
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          echo "EXE=$EXE" >> "$GITHUB_ENV"
+      - name: Publicar na release "teste"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release delete teste --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          NOTAS="$(cat envio/notas.txt 2>/dev/null || echo "Versão de teste $VER")"
+          gh release create teste --repo "$GITHUB_REPOSITORY" --target main --prerelease --latest=false \
+            --title "FMP Sistema TESTE $VER" --notes "$NOTAS" \
+            envio/teste.yml "$EXE"
+      - name: Apagar o ramo de envio
+        run: git push origin --delete "${GITHUB_REF_NAME}"
