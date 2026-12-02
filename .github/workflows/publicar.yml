@@ -1,0 +1,37 @@
+# Publica uma versão do FMP Sistema: o instalador chega em partes num ramo
+# "envio-X.Y.Z"; aqui as partes são juntadas, conferidas com o latest.yml e
+# publicadas como Release (é de onde o programa baixa a atualização).
+# Depois o ramo de envio é apagado.
+name: Publicar versão
+on:
+  push:
+    branches: ['envio-*']
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Juntar e conferir o instalador
+        run: |
+          set -euo pipefail
+          VER=$(grep -m1 '^version:' envio/latest.yml | awk '{print $2}')
+          EXE="FMP-Sistema-Setup-${VER}.exe"
+          cat envio/partes/parte* > "$EXE"
+          ESPERADO=$(grep -m1 '^sha512:' envio/latest.yml | awk '{print $2}')
+          OBTIDO=$(openssl dgst -sha512 -binary "$EXE" | base64 -w0)
+          if [ "$ESPERADO" != "$OBTIDO" ]; then echo "Instalador diferente do latest.yml"; exit 1; fi
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          echo "EXE=$EXE" >> "$GITHUB_ENV"
+      - name: Publicar a versão
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          NOTAS="$(cat envio/notas.txt 2>/dev/null || echo "FMP Sistema $VER")"
+          gh release create "v$VER" --repo "$GITHUB_REPOSITORY" --target main \
+            --title "FMP Sistema $VER" --notes "$NOTAS" \
+            envio/latest.yml "$EXE" "envio/$EXE.blockmap"
+      - name: Apagar o ramo de envio
+        run: git push origin --delete "${GITHUB_REF_NAME}"
